@@ -1,0 +1,26 @@
+# RimWorld mod specific files
+Assemblies/*.pdb
+Assemblies/*.xml
+Assemblies/*.mdb
+
+Source/*/bin/
+Source/*/obj/
+Source/*/Properties/
+Source/*/Properties/
+
+*.csproj
+*.sln
+
+# IDE and OS specific files
+.vs/
+.vscode/
+*.suo
+*.user
+*.bak
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+# Git specific files (usually handled automatically, but good to include)
+.git/

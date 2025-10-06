@@ -1,0 +1,7 @@
+<Manifest>
+  <identifier>jeanbeanie.LumberCampBiomePatch</identifier>
+  <version>1.0.0</version>
+  <dependencies>
+    <li>ludeon.rimworld</li>
+  </dependencies>
+</Manifest>

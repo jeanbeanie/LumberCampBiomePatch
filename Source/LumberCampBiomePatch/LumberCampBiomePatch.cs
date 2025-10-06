@@ -1,0 +1,132 @@
+﻿using RimWorld;
+using RimWorld.Planet;
+using RimWorld.BaseGen;
+using HarmonyLib;
+using Verse;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace LumberCampBiomePatch
+{
+
+    public class LumberCampBiomePatchMod : Mod
+    {
+        public LumberCampBiomePatchMod(ModContentPack content) : base(content)
+        {
+            var harmony = new Harmony("jeanbeanie.LumberCampBiomePatch");
+            harmony.PatchAll();
+            Log.Message("[LumberCampBiomePatch] initialized.");
+        }
+    }
+
+    public static class BiomeLogMappings
+    {
+        public static readonly Dictionary<string, string> BiomeLogMap = new Dictionary<string, string>()
+        {
+            { "AB_MycoticJungle", "AB_MushroomWoodLog" },
+            { "AB_PropaneLakes", "AB_CrystalWood" },
+            { "AB_OcularForest", "GU_RedWood" },
+            // TODO more biome/log pairs here!
+        };
+    }
+
+
+    [HarmonyPatch(typeof(SymbolResolver_EdgeWalls), "Resolve")]
+    public static class Patch_EdgeWallsWallStuff
+    {
+        // Change the wall material of logging worksites to match the biome
+        public static void Prefix(SymbolResolver_EdgeWalls __instance, ref ResolveParams rp)
+        {
+
+            // Check if this worksite is a logging camp
+            bool isLoggingCamp = false;
+            var map = BaseGen.globalSettings?.map;
+
+            if (map != null && map.Parent is RimWorld.Planet.Site site)
+            {
+                // Check if any site part has defName "WorkSite_Logging"
+                if (site.parts != null && site.parts.Any(part => part.def.defName == "WorkSite_Logging"))
+                {
+                    isLoggingCamp = true;
+                }
+            }
+
+            if (isLoggingCamp)
+            {
+                var biome = map.Biome;
+                if (BiomeLogMappings.BiomeLogMap.TryGetValue(biome.defName, out string customLogDefName))
+                {
+                    // Set the wall material to the biome's custom log if available
+                    var customLogDef = DefDatabase<ThingDef>.GetNamedSilentFail(customLogDefName);
+
+                    if (customLogDef != null)
+                    {
+                        rp.wallStuff = customLogDef;
+                    }
+
+                }
+            }
+
+        }
+
+
+    }
+
+    [HarmonyPatch(typeof(SitePartWorker_WorkSite), "LootThings")]
+    public static class Patch_SitePartWorker_WorkSite_LootThings
+    {
+        // Change the loot of logging worksites to match the biome
+        public static void Postfix(SitePartWorker_WorkSite __instance, PlanetTile tile, ref IEnumerable<SitePartWorker_WorkSite.CampLootThingStruct> __result)
+        {
+            if (__instance is SitePartWorker_WorkSite_Logging)
+            {
+                // Determine the biome for this tile
+                var biome = Find.WorldGrid[tile.tileId].PrimaryBiome;
+                if (BiomeLogMappings.BiomeLogMap.TryGetValue(biome.defName, out string customLogDefName))
+                {
+                    var customLogDef = DefDatabase<ThingDef>.GetNamedSilentFail(customLogDefName);
+                    if (customLogDef != null)
+                    {
+                        // Yield only your custom log, with a reasonable weight (copy from vanilla, or 1f as default)
+                        var loot = new List<SitePartWorker_WorkSite.CampLootThingStruct>
+                    {
+                        new SitePartWorker_WorkSite.CampLootThingStruct
+                        {
+                            thing = customLogDef,
+                            weight = 1f // Adjust this as needed
+                        }
+                    };
+                        __result = loot;
+                    }
+                    else
+                    {
+                        Log.Warning($"[LumberCampBiomePatch] Could not find ThingDef for '{customLogDefName}'!");
+                    }
+                }
+                // Else, let vanilla loot go through
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(SitePartWorker_WorkSite_Logging), "CanSpawnOn")]
+    public static class Patch_SitePartWorker_WorkSite_Logging_CanSpawnOn
+    {
+        // Allow logging worksites on our custom biomes
+        public static bool Prefix(PlanetTile tile, ref bool __result)
+        {
+            var biome = Find.WorldGrid[tile.tileId].PrimaryBiome;
+            if (biome != null)
+            {
+                if (BiomeLogMappings.BiomeLogMap.ContainsKey(biome.defName))
+                {
+                    __result = true;
+                    return false; // Skip original method
+                }
+            }
+            return true; // Run original method for other biomes
+
+        }
+    }
+
+
+}
