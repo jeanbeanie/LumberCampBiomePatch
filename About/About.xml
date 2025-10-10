@@ -6,7 +6,7 @@
 	<li>1.6</li>
   </supportedVersions>
   <description>
-    Allows modded wood log types to be used as loot from Ideology lumber work sites.
+	  Updates the logging worksites generated on custom biomes to provide their respective custom wood logs.
   </description>
 	<modDependencies>
 		<li>
