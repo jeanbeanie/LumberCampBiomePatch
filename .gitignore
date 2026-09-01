@@ -8,9 +8,6 @@ Source/*/obj/
 Source/*/Properties/
 Source/*/Properties/
 
-*.csproj
-*.sln
-
 # IDE and OS specific files
 .vs/
 .vscode/
