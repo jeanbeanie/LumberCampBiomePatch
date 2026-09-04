@@ -23,11 +23,87 @@ namespace LumberCampBiomePatch
     {
         public static readonly Dictionary<string, string> BiomeLogMap = new Dictionary<string, string>()
         {
+            // Alpha Biomes
             { "AB_MycoticJungle", "AB_MushroomWoodLog" },
             { "AB_PropaneLakes", "AB_CrystalWood" },
             { "AB_OcularForest", "GU_RedWood" },
-            // TODO more biome/log pairs here!
+            // Rainbow Forest
+            { "TWRL_Biome_RainbowLand", "TWRL_Resource_FairyWood" },
         };
+
+        // how much of the biome needs to be real wood plants before we care
+        private const float MinWoodDensity = 0.05f;
+
+        // remembers biomes we already looked at
+        private static readonly Dictionary<string, ThingDef> resolvedCache =
+            new Dictionary<string, ThingDef>();
+
+        public static ThingDef ResolveLog(BiomeDef biome)
+        {
+            if (biome == null) return null;
+
+            // already worked this one out before
+            if (resolvedCache.TryGetValue(biome.defName, out ThingDef cached))
+            {
+                return cached;
+            }
+
+            ThingDef result;
+            if (BiomeLogMap.TryGetValue(biome.defName, out string defName))
+            {
+                // check our list first
+                result = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
+            }
+            else
+            {
+                // not on our list, try to work it out
+                result = FindDominantWood(biome);
+            }
+
+            resolvedCache[biome.defName] = result; // cache the null case too
+            return result;
+        }
+
+        // true if chopping this plant gives you a real custom wood
+        private static bool IsRealWood(ThingDef plant)
+        {
+            ThingDef harvested = plant.plant?.harvestedThingDef;
+            if (harvested == null) return false;
+            if (harvested == ThingDefOf.WoodLog) return false; // skip plain wood
+
+            var categories = harvested.stuffProps?.categories;
+            return categories != null
+                && categories.Contains(StuffCategoryDefOf.Woody);
+        }
+
+        private static ThingDef FindDominantWood(BiomeDef biome)
+        {
+            List<ThingDef> plants = biome.AllWildPlants;
+
+            // total weight of every wild plant in the biome
+            float totalCommonality = plants
+                .Sum(p => biome.CommonalityOfPlant(p));
+            if (totalCommonality <= 0f) return null;
+
+            // just the ones that give real wood
+            List<ThingDef> woodPlants = plants
+                .Where(IsRealWood)
+                .ToList();
+
+            // how much of the biome is wood plants
+            float woodCommonality = woodPlants
+                .Sum(p => biome.CommonalityOfPlant(p));
+            if (woodCommonality / totalCommonality < MinWoodDensity)
+            {
+                return null; // not enough wood plants here
+            }
+
+            // pick whichever wood plant is most common
+            return woodPlants
+                .OrderByDescending(p => biome.CommonalityOfPlant(p))
+                .Select(p => p.plant.harvestedThingDef)
+                .FirstOrDefault();
+        }
     }
 
 
@@ -54,16 +130,10 @@ namespace LumberCampBiomePatch
             if (isLoggingCamp)
             {
                 var biome = map.Biome;
-                if (BiomeLogMappings.BiomeLogMap.TryGetValue(biome.defName, out string customLogDefName))
+                var customLogDef = BiomeLogMappings.ResolveLog(biome);
+                if (customLogDef != null)
                 {
-                    // Set the wall material to the biome's custom log if available
-                    var customLogDef = DefDatabase<ThingDef>.GetNamedSilentFail(customLogDefName);
-
-                    if (customLogDef != null)
-                    {
-                        rp.wallStuff = customLogDef;
-                    }
-
+                    rp.wallStuff = customLogDef;
                 }
             }
 
@@ -82,13 +152,11 @@ namespace LumberCampBiomePatch
             {
                 // Determine the biome for this tile
                 var biome = Find.WorldGrid[tile.tileId].PrimaryBiome;
-                if (BiomeLogMappings.BiomeLogMap.TryGetValue(biome.defName, out string customLogDefName))
+                var customLogDef = BiomeLogMappings.ResolveLog(biome);
+                if (customLogDef != null)
                 {
-                    var customLogDef = DefDatabase<ThingDef>.GetNamedSilentFail(customLogDefName);
-                    if (customLogDef != null)
-                    {
-                        // Yield only your custom log, with a reasonable weight (copy from vanilla, or 1f as default)
-                        var loot = new List<SitePartWorker_WorkSite.CampLootThingStruct>
+                    // Yield only your custom log, with a reasonable weight (copy from vanilla, or 1f as default)
+                    var loot = new List<SitePartWorker_WorkSite.CampLootThingStruct>
                     {
                         new SitePartWorker_WorkSite.CampLootThingStruct
                         {
@@ -96,12 +164,7 @@ namespace LumberCampBiomePatch
                             weight = 1f // Adjust this as needed
                         }
                     };
-                        __result = loot;
-                    }
-                    else
-                    {
-                        Log.Warning($"[LumberCampBiomePatch] Could not find ThingDef for '{customLogDefName}'!");
-                    }
+                    __result = loot;
                 }
                 // Else, let vanilla loot go through
             }
@@ -115,13 +178,10 @@ namespace LumberCampBiomePatch
         public static bool Prefix(PlanetTile tile, ref bool __result)
         {
             var biome = Find.WorldGrid[tile.tileId].PrimaryBiome;
-            if (biome != null)
+            if (BiomeLogMappings.ResolveLog(biome) != null)
             {
-                if (BiomeLogMappings.BiomeLogMap.ContainsKey(biome.defName))
-                {
-                    __result = true;
-                    return false; // Skip original method
-                }
+                __result = true;
+                return false; // Skip original method
             }
             return true; // Run original method for other biomes
 
