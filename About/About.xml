@@ -4,6 +4,7 @@
   <packageId>jeanbeanie.LumberCampBiomePatch</packageId>
   <supportedVersions>
 	<li>1.6</li>
+	<li>1.7</li>
   </supportedVersions>
   <description>
 	  Updates the logging worksites generated on custom biomes to provide their respective custom wood logs. Also automatically detects other modded biomes with a genuine custom wood, so most new biome mods work without any update to this mod.
